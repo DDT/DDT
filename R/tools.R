@@ -8,26 +8,32 @@ normalize.vector = function(x) {
 
 #Get log returns of a time series
 getLogReturns = function(x) {
+    x = as.matrix(x)
     n = nrow(x)
-    log(x[2:n,] / x[1:(n-1),])
+    log(x[2:n, , drop=FALSE] / x[1:(n-1), , drop=FALSE])
 }
 
 #Use package changepoint to get change points of a multivariate time series
 getcpt = function(mts) {
+    mts = as.matrix(mts)
     cpt = apply(mts, 2, function(j) {
-        price.smooth.ts = smooth.spline(j)
-        price.ts.spline = splinefun(j)
+        idx = seq_along(j)
+        price.smooth.ts = smooth.spline(idx, j)
+        price.ts.spline = splinefun(idx, j)
         price.cpt = cpt.mean(price.smooth.ts$y, method="PELT", class=FALSE)
         price.cpt.x = price.cpt
         price.cpt.y = price.ts.spline(price.cpt) 
         return (list(spline.smooth = price.smooth.ts, spline.fun = price.ts.spline,
                 cpt.x = price.cpt.x, cpt.y = price.cpt.y))
     })
+    return (cpt)
 }
 
-plot.mts = function(x, cpt, ylab, filename, plot.all.cpt = FALSE) {
+plot.mts = function(x, cpt, ylab = "Value", filename, plot.all.cpt = FALSE) {
+    x = as.matrix(x)
     if(!missing(filename)) {
-        png(paste(filename, "%03d.png"), width=11, height=8.5, units="in", res = 96)
+        png(paste0(filename, "%03d.png"), width=11, height=8.5, units="in", res = 96)
+        on.exit(dev.off())
     }
     p = ncol(x)
     for (page in 1:ceiling(p/4)) {
@@ -56,28 +62,29 @@ plot.mts = function(x, cpt, ylab, filename, plot.all.cpt = FALSE) {
             }
         }
     }
-    dev.off()
 }
 
 sliding.sd = function(x, window.size = 15) {
     n = length(x)
-    window.sd = rep(0, n-window.size)
-    for (i in 1:(n-window.size)) {
+    if (n < window.size) stop("window.size cannot be larger than length of x")
+    window.sd = rep(NA, n - window.size + 1)
+    for (i in 1:(n - window.size + 1)) {
         startIndex = i
-        endIndex = i + window.size
-        window.sd[i] = sd(x[startIndex:endIndex], na.rm = T)
+        endIndex = i + window.size - 1
+        window.sd[i] = sd(x[startIndex:endIndex], na.rm = TRUE)
     }
     return (window.sd)
 }
 
 ccf.matrix = function(mts) {
+   mts = as.matrix(mts)
    numSeries = ncol(mts)
    x = matrix(0, numSeries, numSeries)
    diag(x) = 1
-   for (i in 1:numSeries) {
-       if(i == numSeries) break
+   if(numSeries < 2) return (x)
+   for (i in 1:(numSeries-1)) {
        for (j in (i+1):numSeries) {
-           mts.ccf = ccf(mts[,i], mts[,j], plot=F)$acf[,1,]
+           mts.ccf = ccf(mts[,i], mts[,j], plot=FALSE, na.action=na.pass)$acf[,1,]
            x[j,i] = x[i,j] = mts.ccf[which.max(abs(mts.ccf))]
        }
    }
